@@ -1,4 +1,4 @@
-
+using Prometheus;
 using Asp.Versioning.ApiExplorer;
 using ECommerce.Host.Configuration;
 using ECommerce.Host.Middlewares;
@@ -8,15 +8,23 @@ using ECommerce.Modules.Notifications;
 using ECommerce.Modules.Orders;
 using ECommerce.Modules.Products;
 using ECommerce.Modules.Users;
-using ECommerce.Modules.Users.Domain;
 using ECommerce.SharedKernel;
 using ECommerce.SharedKernel.Messaging;
 using ECommerce.SharedKernel.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Configuration.GetValue<bool>(
+        "Monitoring:UsePrivateMetricsPort"))
+{
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(8080);
+        options.ListenAnyIP(9100);
+    });
+}
 
 // Controllers
 builder.Services.AddControllers();
@@ -110,10 +118,6 @@ if (builder.Configuration.GetValue<bool>("seed-catalog"))
     return;
 }
 
-// Exception Handling
-app.UseExceptionHandler();
-app.UseStatusCodePages();
-
 // Swagger
 if (app.Environment.IsDevelopment())
 {
@@ -133,6 +137,23 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+// Routing must run before HTTP metrics.
+app.UseRouting();
+
+// Prometheus HTTP Metrics
+app.UseHttpMetrics(options =>
+{
+    options.AddCustomLabel("api_version", context =>
+        context.Request.RouteValues.TryGetValue(
+            "version", out var version)
+                ? version?.ToString() ?? "unversioned"
+                : "unversioned");
+});
+
+// Exception Handling
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
 // Authentication & Authorization
 app.UseAuthentication();
 app.UseAuthorization();
@@ -145,6 +166,9 @@ app.UseMiddleware<ConsistencyMiddleware>();
 app.MapControllers();
 app.MapNotificationsHubs();
 app.MapHealthChecks("/health");
+
+// Prometheus Metrics Endpoint
+app.MapMetrics("/metrics");
 
 app.Run();
 

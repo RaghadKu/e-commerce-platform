@@ -74,12 +74,17 @@ services:
     image: rabbitmq:3.13-management-alpine
     container_name: ecommerce-rabbitmq
     hostname: rabbitmq
+    command: >
+      sh -c "rabbitmq-plugins enable --offline rabbitmq_prometheus &&
+             rabbitmq-server"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     ports:
       - "5672:5672"
       - "15672:15672"
+    expose:
+      - "15692"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -119,10 +124,11 @@ services:
       Email__FromName: E-Commerce Shop
       Messaging__EmailWorkerEnabled: ${EMAIL_WORKER_ENABLED:-true}
       Email__SimulateFailure: ${EMAIL_SIMULATE_FAILURE:-false}
-    # ports:
-    #   - "8080:8080"
+      Monitoring__UsePrivateMetricsPort: "true"
+
     expose:
       - "8080"
+      - "9100" 
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -151,14 +157,47 @@ services:
     container_name: ecommerce-inventory
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      Monitoring__UsePrivateMetricsPort: "true"
       ConnectionStrings__InventoryDb: "Server=sqlserver;Database=InventoryDb;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
     ports:
       - "5090:8080"
+    expose:
+      - "9100" 
     depends_on:
       sqlserver:
         condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: ecommerce-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      host:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: ecommerce-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
 
 volumes:
   sqlserver-data:
   sqlserver-replica-data:
   rabbitmq-data:  
+  prometheus-data:  
+  grafana-data:  
