@@ -4,3 +4,4 @@
 .vs
 .idea
 .env
+monitoring/secrets/

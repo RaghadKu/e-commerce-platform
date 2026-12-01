@@ -13,13 +13,15 @@ internal sealed class OutboxMessage
     public DateTime? PublishedAtUtc { get; private set; }
     public int Attempts { get; private set; }
     public string? LastError { get; private set; }
+    public string? CorrelationId { get; set; }
 
-    public static OutboxMessage Create<T>(string routingKey, T payload) => new()
+    public static OutboxMessage Create<T>(string routingKey, T payload, string? correlationId) => new()
     {
         Id = Guid.NewGuid(),
         Type = typeof(T).Name,
         RoutingKey = routingKey,
         Payload = JsonSerializer.Serialize(payload, MessagingJson.Options),
-        CreatedAtUtc = DateTime.UtcNow
+        CreatedAtUtc = DateTime.UtcNow,
+        CorrelationId = correlationId
     };
 }

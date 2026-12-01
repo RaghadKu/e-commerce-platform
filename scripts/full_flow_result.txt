@@ -1,0 +1,64 @@
+PS D:\Projects\e-commerce-platform> k6 run .\scripts\full_flow.js
+
+         /\      Grafana   /‾‾/
+    /\  /  \     |\  __   /  /
+   /  \/    \    | |/ /  /   ‾‾\
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/
+
+
+     execution: local
+        script: .\scripts\full_flow.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 100 max VUs, 1m40s max duration (incl. graceful stop):
+              * default: Up to 100 looping VUs for 1m10s over 3 stages (gracefulRampDown: 30s, gracefulStop: 30s)
+
+
+
+  █ THRESHOLDS
+
+    http_req_duration
+    ✗ 'p(95)<500' p(95)=3.42s
+    ✗ 'p(50)<200' p(50)=495.89ms
+    ✗ 'p(99)<800' p(99)=4.3s
+
+    http_req_failed
+    ✗ 'rate<0.01' rate=3.30%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 3135   44.258582/s
+    checks_succeeded...: 97.35% 3052 out of 3135
+    checks_failed......: 2.64%  83 out of 3135
+
+    ✓ register status is 201
+    ✓ login status is 200
+    ✓ has access token
+    ✓ add item status is 201
+    ✗ checkout status is 200
+      ↳  86% — ✓ 544 / ✗ 83
+
+    HTTP
+    http_req_duration..............: avg=991.41ms min=14.41ms med=495.89ms max=4.92s  p(90)=2.88s p(95)=3.42s
+      { expected_response:true }...: avg=1.02s    min=23.05ms med=522.09ms max=4.92s  p(90)=2.89s p(95)=3.49s
+    http_req_failed................: 3.30%  83 out of 2508
+    http_reqs......................: 2508   35.406866/s
+
+    EXECUTION
+    iteration_duration.............: avg=4.96s    min=1.29s   med=4.72s    max=10.02s p(90)=8.92s p(95)=9.37s
+    iterations.....................: 627    8.851716/s
+    vus............................: 7      min=1          max=100
+    vus_max........................: 100    min=100        max=100
+
+    NETWORK
+    data_received..................: 1.9 MB 26 kB/s
+    data_sent......................: 1.1 MB 16 kB/s
+
+
+
+
+running (1m10.8s), 000/100 VUs, 627 complete and 0 interrupted iterations
+default ✓ [======================================] 000/100 VUs  1m10s
+ERRO[0071] thresholds on metrics 'http_req_duration, http_req_failed' have been crossed

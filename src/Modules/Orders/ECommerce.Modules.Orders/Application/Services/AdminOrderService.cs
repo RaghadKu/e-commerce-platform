@@ -7,13 +7,16 @@ using ECommerce.SharedKernel.Messaging;
 using ECommerce.SharedKernel.Messaging.Events;
 using ECommerce.SharedKernel.Pagination;
 using Grpc.Core;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 
 namespace ECommerce.Modules.Orders.Application.Services;
 
 internal sealed class AdminOrderService(
     OrdersDbContext db,
-    InventoryService.InventoryServiceClient inventory) : IAdminOrderService
+    InventoryService.InventoryServiceClient inventory,
+    IHttpContextAccessor httpContextAccessor) : IAdminOrderService
 {
     private static readonly TimeSpan InventoryTimeout = TimeSpan.FromSeconds(3);
 
@@ -48,7 +51,7 @@ internal sealed class AdminOrderService(
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(ct);
 
-        return new PagedResult<OrderDto>(items.Select(OrderDto.Create).ToList(), page, pageSize, total);
+        return new PagedResult<OrderDto>([.. items.Select(OrderDto.Create)], page, pageSize, total);
     }
 
     public async Task<OrderDto> GetByIdAsync(Guid orderId, CancellationToken ct)
@@ -78,6 +81,11 @@ internal sealed class AdminOrderService(
             .FirstOrDefaultAsync(o => o.Id == orderId, ct)
             ?? throw new NotFoundException($"Order with id {orderId} not found");
 
+        var correlationId =
+            httpContextAccessor.HttpContext?.TraceIdentifier
+            ?? Activity.Current?.TraceId.ToString()
+            ?? Guid.NewGuid().ToString("N");
+
         var oldStatus = order.Status;
 
         if (!AllowedTransitions.TryGetValue(oldStatus, out var allowed) || !allowed.Contains(newStatus))
@@ -86,29 +94,42 @@ internal sealed class AdminOrderService(
         }
 
         if (newStatus == OrderStatus.Cancelled)
-            await ReleaseStockAsync(order.Id, ct);
+            await ReleaseStockAsync(order.Id, correlationId, ct);
 
         order.Status = newStatus;
         order.UpdatedAtUtc = DateTime.UtcNow;
 
-        db.OutboxMessages.Add(OutboxMessage.Create(
-            MessagingTopology.OrderStatusChangedRoutingKey,
-            new OrderStatusChangedEvent(
-                order.Id, order.UserId, oldStatus.ToString(), newStatus.ToString(), order.UpdatedAtUtc)));
+        var routingKey = MessagingTopology.OrderStatusChangedRoutingKey;
+
+        var payload = new OrderStatusChangedEvent(
+            order.Id, order.UserId, oldStatus.ToString(), newStatus.ToString(), order.UpdatedAtUtc);
+
+        var message = OutboxMessage.Create(
+            routingKey,
+            payload,
+            correlationId);
+
+        db.OutboxMessages.Add(message);
 
         await db.SaveChangesAsync(ct);
 
         return OrderDto.Create(order);
     }
 
-    private async Task ReleaseStockAsync(Guid orderId, CancellationToken ct)
+    private async Task ReleaseStockAsync(Guid orderId, string correlationId, CancellationToken ct)
     {
         ReleaseStockResponse response;
-
+        
         try
         {
+            var headers = new Metadata
+            {
+                { "x-correlation-id", correlationId }
+            };
+
             response = await inventory.ReleaseStockAsync(
                 new ReleaseStockRequest { OrderId = orderId.ToString() },
+                headers,
                 deadline: DateTime.UtcNow.Add(InventoryTimeout),
                 cancellationToken: ct).ResponseAsync;
         }

@@ -1,0 +1,5 @@
+﻿using System.Diagnostics.CodeAnalysis;
+
+[assembly: SuppressMessage("Performance", "CA1873:Avoid potentially expensive logging", Justification = "<Pending>", Scope = "member", Target = "~M:ECommerce.Modules.Notifications.Messaging.OrderCreatedEmailConsumer.ExecuteAsync(System.Threading.CancellationToken)~System.Threading.Tasks.Task")]
+[assembly: SuppressMessage("Performance", "CA1873:Avoid potentially expensive logging", Justification = "<Pending>", Scope = "member", Target = "~M:ECommerce.Modules.Notifications.Messaging.OrderCreatedEmailConsumer.HandleAsync(RabbitMQ.Client.IChannel,RabbitMQ.Client.IChannel,RabbitMQ.Client.Events.BasicDeliverEventArgs,System.Threading.CancellationToken)~System.Threading.Tasks.Task")]
+[assembly: SuppressMessage("Performance", "CA1873:Avoid potentially expensive logging", Justification = "<Pending>", Scope = "member", Target = "~M:ECommerce.Modules.Notifications.Messaging.OrderRealtimeConsumer.ExecuteAsync(System.Threading.CancellationToken)~System.Threading.Tasks.Task")]

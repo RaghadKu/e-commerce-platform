@@ -103,6 +103,7 @@ internal sealed class OutboxDispatcher(
         {
             Persistent = true,
             MessageId = message.Id.ToString(),
+            CorrelationId = message.CorrelationId,
             Type = message.Type,
             ContentType = "application/json"
         };

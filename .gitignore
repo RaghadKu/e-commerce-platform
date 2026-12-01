@@ -486,3 +486,4 @@ $RECYCLE.BIN/
 uploads/
 /src/Inventory/ECommerce.Inventory.Service/appsettings.Development.json
 /policy.yaml
+/monitoring/secrets/smtp_password.txt
