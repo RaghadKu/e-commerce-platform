@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.13.35931.197 d17.13
+# Visual Studio Version 18
+VisualStudioVersion = 18.10.12224.181 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
@@ -44,6 +44,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		Dockerfile.inventory = Dockerfile.inventory
 		nginx.conf = nginx.conf
 		tools\replica\setup-replica.sh = tools\replica\setup-replica.sh
+		monitoring\secrets\smtp_password.txt = monitoring\secrets\smtp_password.txt
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Users", "Users", "{338EADB9-0B95-4793-9338-AADC6439FC0B}"
@@ -68,22 +69,20 @@ Project("{911E67C6-3D85-4FCE-B560-20A9C3E3FF48}") = "Postman", "C:\Users\AramAl-
 		IORedirection = Auto
 	EndProjectSection
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{3582407E-D6AD-4DEA-B2A9-AEC106EDDEF8}"
-	ProjectSection(SolutionItems) = preProject
-		full_flow.js = full_flow.js
-		read_your_writes.ps1 = read_your_writes.ps1
-		test_concurrent.ps1 = test_concurrent.ps1
-	EndProjectSection
-EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E-EAC7-C090-1BA3-A61EC2A24D84}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ECommerce.Realtime.Client", "tools\ECommerce.Realtime.Client\ECommerce.Realtime.Client.csproj", "{A3808655-783F-4357-AFA6-98900C461AA0}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "monitoring", "monitoring", "{CD09053F-B8CF-416B-B0A6-1CB23ED61695}"
-EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "prometheus", "prometheus", "{473D46CC-F2AB-4F56-9928-25943DA1E97B}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{1BB7FD99-AED8-4913-A994-68D2C67416D4}"
 	ProjectSection(SolutionItems) = preProject
-		prometheus.yml = prometheus.yml
+		scripts\full_flow.js = scripts\full_flow.js
+		scripts\read_your_writes.ps1 = scripts\read_your_writes.ps1
+		scripts\test_concurrent.ps1 = scripts\test_concurrent.ps1
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "results", "results", "{EEB8F8E0-7171-43C8-9536-F024084160DC}"
+	ProjectSection(SolutionItems) = preProject
+		full_flow_result.txt = full_flow_result.txt
 	EndProjectSection
 EndProject
 Global
@@ -244,7 +243,8 @@ Global
 		{7A5EE38B-4867-4769-ADF1-B8F2B22705B1} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{A1871778-A714-4910-AD4A-1687E1BA7F18} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{A3808655-783F-4357-AFA6-98900C461AA0} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
-		{473D46CC-F2AB-4F56-9928-25943DA1E97B} = {CD09053F-B8CF-416B-B0A6-1CB23ED61695}
+		{1BB7FD99-AED8-4913-A994-68D2C67416D4} = {8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}
+		{EEB8F8E0-7171-43C8-9536-F024084160DC} = {8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {00DCBE99-A0B5-43C5-B1E3-D8023EEAD4D7}

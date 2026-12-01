@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using Serilog.Context;
 
 namespace ECommerce.Modules.Notifications.Messaging;
 
@@ -55,45 +56,79 @@ internal sealed class OrderRealtimeConsumer(
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1873:Avoid potentially expensive logging", Justification = "<Pending>")]
     private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs ea, CancellationToken ct)
     {
-        try
+        var correlationId = ea.BasicProperties.CorrelationId;
+
+        if (string.IsNullOrWhiteSpace(correlationId))
         {
-            switch (ea.RoutingKey)
+            correlationId = ea.BasicProperties.MessageId
+                ?? Guid.NewGuid().ToString("N");
+
+            logger.LogWarning(
+                "Message {MessageId} has no CorrelationId. Using fallback {CorrelationId}.",
+                ea.BasicProperties.MessageId,
+                correlationId);
+        }
+
+        using (LogContext.PushProperty("CorrelationId", correlationId))
+        {
+            try
             {
-                case MessagingTopology.OrderCreatedRoutingKey:
-                    {
-                        var e = JsonSerializer.Deserialize<OrderCreatedEvent>(ea.Body.Span, MessagingJson.Options)!;
+                logger.LogInformation(
+                    "Processing realtime event. RoutingKey: {RoutingKey}, DeliveryTag: {DeliveryTag}",
+                    ea.RoutingKey,
+                    ea.DeliveryTag);
 
-                        await adminHub.Clients.Group(AdminHub.AdminsGroup).SendAsync("OrderCreated", e, ct);
+                switch (ea.RoutingKey)
+                {
+                    case MessagingTopology.OrderCreatedRoutingKey:
+                    {
+                        var e = JsonSerializer.Deserialize<OrderCreatedEvent>(
+                            ea.Body.Span, MessagingJson.Options)!;
+
+                        await adminHub.Clients.Group(AdminHub.AdminsGroup)
+                            .SendAsync("OrderCreated", e, ct);
                         break;
                     }
 
-                case MessagingTopology.OrderStatusChangedRoutingKey:
+                    case MessagingTopology.OrderStatusChangedRoutingKey:
                     {
-                        var e = JsonSerializer.Deserialize<OrderStatusChangedEvent>(ea.Body.Span, MessagingJson.Options)!;
+                        var e = JsonSerializer.Deserialize<OrderStatusChangedEvent>(
+                            ea.Body.Span, MessagingJson.Options)!;
 
-                        await customerHub.Clients.Group(OrdersHub.GroupFor(e.UserId)).SendAsync("OrderStatusChanged", e, ct);
+                        await customerHub.Clients.Group(OrdersHub.GroupFor(e.UserId))
+                            .SendAsync("OrderStatusChanged", e, ct);
 
-                        await adminHub.Clients.Group(AdminHub.AdminsGroup).SendAsync("OrderStatusChanged", e, ct);
+                        await adminHub.Clients.Group(AdminHub.AdminsGroup)
+                            .SendAsync("OrderStatusChanged", e, ct);
                         break;
                     }
 
-                default:
-                    logger.LogWarning("Unknown routing key {RoutingKey}. Ignored.", ea.RoutingKey);
-                    break;
+                    default:
+                        logger.LogWarning("Unknown routing key {RoutingKey}. Ignored.", ea.RoutingKey);
+                        break;
+                }
+
+                logger.LogInformation(
+                    "Realtime event processed successfully. RoutingKey: {RoutingKey}",
+                    ea.RoutingKey);
+
+                await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, ct);
             }
-
-            await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Could not push realtime event {RoutingKey}. Dropping it.", ea.RoutingKey);
-            try { await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, ct); } catch { }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Could not push realtime event {RoutingKey}. Dropping it.", ea.RoutingKey);
+                try
+                {
+                    await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, ct);
+                }
+                catch { }
+            }
         }
     }
 }

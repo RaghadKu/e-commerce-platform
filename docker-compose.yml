@@ -122,6 +122,7 @@ services:
       Email__Password: ${MAILTRAP_PASSWORD}
       Email__FromAddress: shop@ecommerce.local
       Email__FromName: E-Commerce Shop
+      Email__To: ${MAILTRAP_TO}
       Messaging__EmailWorkerEnabled: ${EMAIL_WORKER_ENABLED:-true}
       Email__SimulateFailure: ${EMAIL_SIMULATE_FAILURE:-false}
       Monitoring__UsePrivateMetricsPort: "true"
@@ -179,6 +180,7 @@ services:
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     depends_on:
       host:
         condition: service_started
@@ -195,9 +197,24 @@ services:
       - prometheus
     restart: unless-stopped
 
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: ecommerce-alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+      - ./monitoring/secrets/smtp_password.txt:/run/secrets/smtp_password:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    restart: unless-stopped
+
 volumes:
   sqlserver-data:
   sqlserver-replica-data:
   rabbitmq-data:  
   prometheus-data:  
   grafana-data:  
+  alertmanager-data:

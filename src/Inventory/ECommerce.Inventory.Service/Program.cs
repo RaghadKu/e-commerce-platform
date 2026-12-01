@@ -1,12 +1,23 @@
-
 using ECommerce.Inventory.Service.Api;
 using ECommerce.Inventory.Service.Application;
 using ECommerce.Inventory.Service.Infrastructure;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Prometheus;
+using Serilog;
+using Serilog.Formatting.Compact;
+using ECommerce.Inventory.Service.Application.Middlewares;
 
-var builder = WebApplication.CreateBuilder(args);
+Log.Logger = new LoggerConfiguration()
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Application", "ECommerce.Inventory")
+    .Enrich.WithProperty("Environment", Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production")
+    .WriteTo.Console(new CompactJsonFormatter())
+    .CreateLogger();
+
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog();
 
 // Configure application and private metrics ports.
 if (builder.Configuration.GetValue<bool>(
@@ -44,7 +55,13 @@ builder.Services.AddDbContext<InventoryDbContext>((sp, options) =>
 builder.Services.AddScoped<StockManager>();
 builder.Services.AddHostedService<InventoryDbInitializer>();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
+
+// Use Correlation ID Middleware
+app.UseMiddleware<CorrelationIdMiddleware>();
+
+// Serilog Request Logging
+app.UseSerilogRequestLogging();
 
 // Prometheus HTTP Metrics
 app.UseRouting();
@@ -59,6 +76,6 @@ if (app.Environment.IsDevelopment())
 
 app.MapMetrics("/metrics");
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program;

@@ -1,4 +1,3 @@
-using Prometheus;
 using Asp.Versioning.ApiExplorer;
 using ECommerce.Host.Configuration;
 using ECommerce.Host.Middlewares;
@@ -13,8 +12,20 @@ using ECommerce.SharedKernel.Messaging;
 using ECommerce.SharedKernel.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.OpenApi.Models;
+using Prometheus;
+using Serilog;
+using Serilog.Formatting.Compact;
 
-var builder = WebApplication.CreateBuilder(args);
+Log.Logger = new LoggerConfiguration()
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Application", "ECommerce.Host")
+    .Enrich.WithProperty("Environment", Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production")
+    .WriteTo.Console(new CompactJsonFormatter())
+    .CreateLogger();
+
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog();
 
 if (builder.Configuration.GetValue<bool>(
         "Monitoring:UsePrivateMetricsPort"))
@@ -97,7 +108,13 @@ builder.Services.AddSwaggerGen(options =>
 // Seeder
 builder.Services.AddScoped<DevelopmentDataSeeder>();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
+
+// Use Correlation ID Middleware
+app.UseMiddleware<CorrelationIdMiddleware>();
+
+// Serilog Request Logging
+app.UseSerilogRequestLogging();
 
 // Database Seeding
 if (builder.Configuration.GetValue<bool>("seed-catalog"))
@@ -170,6 +187,6 @@ app.MapHealthChecks("/health");
 // Prometheus Metrics Endpoint
 app.MapMetrics("/metrics");
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program;

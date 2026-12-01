@@ -4,13 +4,14 @@ using ECommerce.Modules.Orders.Infrastructure;
 using ECommerce.Modules.Orders.Infrastructure.Outbox;
 using ECommerce.Modules.Products.PublicApi;
 using ECommerce.SharedKernel.Exceptions;
-using ECommerce.SharedKernel.Messaging.Events;
 using ECommerce.SharedKernel.Messaging;
+using ECommerce.SharedKernel.Messaging.Events;
 using ECommerce.SharedKernel.Pagination;
 using ECommerce.SharedKernel.Persistence;
 using ECommerce.SharedKernel.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 
 namespace ECommerce.Modules.Orders.Application.Services;
 
@@ -23,6 +24,7 @@ internal class OrderService(
     IInventoryServiceClient inventoryServiceClient) : IOrderService
 {
     private readonly Guid UserId = httpContextAccessor!.HttpContext!.User.GetUserId();
+    internal static readonly string[] value = ["Quantity must be greater than zero."];
 
     // Managing order items
     #region
@@ -33,7 +35,7 @@ internal class OrderService(
         {
             var errors = new Dictionary<string, string[]>
             {
-                { "Qty", new[] { "Quantity must be greater than zero." } },
+                { "Qty", value },
             };
             throw new ValidationFailedException(errors);
         }
@@ -112,7 +114,7 @@ internal class OrderService(
         {
             var errors = new Dictionary<string, string[]>
             {
-                { "Qty", new[] { "Quantity must be greater than zero." } },
+                { "Qty", value },
             };
             throw new ValidationFailedException(errors);
         }
@@ -181,7 +183,7 @@ internal class OrderService(
             .ToListAsync(cancellationToken);
 
         return new PagedResult<OrderDto>(
-            ordersPage.Select(OrderDto.Create).ToList(),
+            [.. ordersPage.Select(OrderDto.Create)],
             page,
             pageSize,
             total);
@@ -232,18 +234,24 @@ internal class OrderService(
             CustomerEmail: user.FindFirst("email")?.Value ?? string.Empty,
             CustomerName: user.FindFirst("name")?.Value ?? string.Empty,
             TotalAmount: order.Items.Sum(i => i.Price * i.Qty),
-            Items: order.Items
+            Items: [.. order.Items
                 .Select(i => new OrderCreatedItem(
                     i.ProductId,
                     names.GetValueOrDefault(i.ProductId, "Product"),
                     i.Qty,
-                    i.Price))
-                .ToList(),
+                    i.Price))],
             CreatedAtUtc: DateTime.UtcNow);
 
-        // Same SaveChanges = same transaction: the order and its event commit together, or neither does.
+        var correlationId =
+            httpContextAccessor.HttpContext?.TraceIdentifier
+            ?? Activity.Current?.TraceId.ToString()
+            ?? Guid.NewGuid().ToString("N");
+
         db.OutboxMessages.Add(
-            OutboxMessage.Create(MessagingTopology.OrderCreatedRoutingKey, orderCreated));
+            OutboxMessage.Create(
+                MessagingTopology.OrderCreatedRoutingKey,
+                orderCreated,
+                correlationId));
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -266,7 +274,7 @@ internal class OrderService(
 
         order.Status = OrderStatus.Confirmed;
         db.Update(order);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(cancellationToken);
 
         return OrderDto.Create(order);
     }

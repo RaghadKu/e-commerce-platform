@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using ECommerce.Modules.Notifications.Email;
+﻿using ECommerce.Modules.Notifications.Email;
 using ECommerce.Modules.Notifications.Infrastructure;
 using ECommerce.SharedKernel.Messaging;
 using ECommerce.SharedKernel.Messaging.Events;
@@ -11,6 +10,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using Serilog.Context;
+using System.Text.Json;
 
 namespace ECommerce.Modules.Notifications.Messaging;
 
@@ -79,65 +80,73 @@ internal sealed class OrderCreatedEmailConsumer(
     private async Task HandleAsync(
         IChannel channel, IChannel publishChannel, BasicDeliverEventArgs ea, CancellationToken ct)
     {
-        try
+        var correlationId = ea.BasicProperties.CorrelationId;
+
+        if (string.IsNullOrWhiteSpace(correlationId))
+            correlationId = ea.BasicProperties.MessageId ?? Guid.NewGuid().ToString("N");
+
+        using (LogContext.PushProperty("CorrelationId", correlationId))
         {
-            if (!Guid.TryParse(ea.BasicProperties.MessageId, out var messageId))
-            {
-                logger.LogError("Message has no valid MessageId. Rejecting.");
-                await RejectAsync(channel, ea, ct);
-                return;
-            }
-
-            var orderEvent = TryRead(ea.Body.Span);
-            if (orderEvent is null || string.IsNullOrWhiteSpace(orderEvent.CustomerEmail))
-            {
-                logger.LogError("Message {MessageId} is invalid or has no customer email. Rejecting.", messageId);
-                await RejectAsync(channel, ea, ct);
-                return;
-            }
-
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
-            var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
-
-            var already = await db.ProcessedMessages
-                .AnyAsync(p => p.MessageId == messageId && p.Consumer == ConsumerName, ct);
-
-            if (already)
-            {
-                logger.LogInformation("Message {MessageId} was already processed. Skipping.", messageId);
-                await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, ct);
-                return;
-            }
-
-            var (subject, html) = OrderConfirmationEmail.Build(orderEvent);
-            await sender.SendAsync(orderEvent.CustomerEmail, orderEvent.CustomerName, subject, html, ct);
-
-            db.ProcessedMessages.Add(new ProcessedMessage
-            {
-                MessageId = messageId,
-                Consumer = ConsumerName,
-                ProcessedAtUtc = DateTime.UtcNow
-            });
-
             try
             {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2627 or 2601 })
-            {
-                // Another copy recorded it first. Fine.
-            }
+                if (!Guid.TryParse(ea.BasicProperties.MessageId, out var messageId))
+                {
+                    logger.LogError("Message has no valid MessageId. Rejecting.");
+                    await RejectAsync(channel, ea, ct);
+                    return;
+                }
 
-            await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, ct);
-            logger.LogInformation("Message {MessageId} processed for order {OrderId}.", messageId, orderEvent.OrderId);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            await HandleFailureAsync(channel, publishChannel, ea, ex, ct);
+                var orderEvent = TryRead(ea.Body.Span);
+                if (orderEvent is null || string.IsNullOrWhiteSpace(orderEvent.CustomerEmail))
+                {
+                    logger.LogError("Message {MessageId} is invalid or has no customer email. Rejecting.", messageId);
+                    await RejectAsync(channel, ea, ct);
+                    return;
+                }
+
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+                var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+
+                var already = await db.ProcessedMessages
+                    .AnyAsync(p => p.MessageId == messageId && p.Consumer == ConsumerName, ct);
+
+                if (already)
+                {
+                    logger.LogInformation("Message {MessageId} was already processed. Skipping.", messageId);
+                    await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, ct);
+                    return;
+                }
+
+                var (subject, html) = OrderConfirmationEmail.Build(orderEvent);
+                await sender.SendAsync(orderEvent.CustomerEmail, orderEvent.CustomerName, subject, html, ct);
+
+                db.ProcessedMessages.Add(new ProcessedMessage
+                {
+                    MessageId = messageId,
+                    Consumer = ConsumerName,
+                    ProcessedAtUtc = DateTime.UtcNow
+                });
+
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2627 or 2601 })
+                {
+                    // Another copy recorded it first. Fine.
+                }
+
+                await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, ct);
+                logger.LogInformation("Message {MessageId} processed for order {OrderId}.", messageId, orderEvent.OrderId);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                await HandleFailureAsync(channel, publishChannel, ea, ex, ct);
+            }
         }
     }
 
@@ -197,6 +206,7 @@ internal sealed class OrderCreatedEmailConsumer(
             MessageId = ea.BasicProperties.MessageId,
             Type = ea.BasicProperties.Type,
             ContentType = ea.BasicProperties.ContentType,
+            CorrelationId = ea.BasicProperties.CorrelationId,
             Headers = new Dictionary<string, object?>
             {
                 [RetryCountHeader] = retryCount,
