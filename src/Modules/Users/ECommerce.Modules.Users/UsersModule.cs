@@ -1,15 +1,16 @@
 ﻿
-using System.Text;
 using ECommerce.Modules.Users.Application;
 using ECommerce.Modules.Users.Domain;
 using ECommerce.Modules.Users.Infrastructure;
-using Microsoft.AspNetCore.Identity;
+using ECommerce.SharedKernel.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 namespace ECommerce.Modules.Users;
 
@@ -121,6 +122,16 @@ public static class UsersModule
                         }
 
                         return Task.CompletedTask;
+                    },
+                    OnTokenValidated = async context =>
+                    {
+                        var jti = context.Principal?.FindFirst("jti")?.Value;
+                        var store = context.HttpContext.RequestServices.GetRequiredService<IJwtRevocationStore>();
+
+                        if (await store.IsTokenRevokedAsync(jti ?? string.Empty, context.HttpContext.RequestAborted))
+                        {
+                            context.Fail("This token has been revoked.");
+                        }
                     }
                 };
             });
@@ -137,6 +148,8 @@ public static class UsersModule
 
         // Seeders
         services.AddScoped<IUsersDbSeeder, CustomerSeeder>();
+
+        services.AddSingleton<IJwtRevocationStore, RedisJwtRevocationStore>();
 
         return services;
     }
