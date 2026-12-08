@@ -4,7 +4,6 @@ using ECommerce.SharedKernel.Exceptions;
 using ECommerce.SharedKernel.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.JsonWebTokens;
-using System.IdentityModel.Tokens.Jwt;
 
 namespace ECommerce.Modules.Users.Application;
 
