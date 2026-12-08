@@ -3,6 +3,7 @@ using ECommerce.Modules.Users.Infrastructure;
 using ECommerce.SharedKernel.Exceptions;
 using ECommerce.SharedKernel.Security;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace ECommerce.Modules.Users.Application;
 
@@ -10,10 +11,13 @@ public interface IAuthService
 {
     Task<UserDto> RegisterAsync(RegisterRequest request);
     Task<LoginResponse> LoginAsync(LoginRequest request);
+    Task LogoutAsync(string? bearerToken, CancellationToken ct = default);
 }
 
-internal sealed class AuthService(UserManager<ApplicationUser> userManager, JwtTokenGenerator tokenGenerator)
-    : IAuthService
+internal sealed class AuthService(
+    UserManager<ApplicationUser> userManager, 
+    JwtTokenGenerator tokenGenerator,
+    IJwtRevocationStore revocationStore) : IAuthService
 {
     private const string LockedMessage =
         "Too many failed login attempts. The account is temporarily locked. Try again later.";
@@ -65,6 +69,39 @@ internal sealed class AuthService(UserManager<ApplicationUser> userManager, JwtT
         var (token, expires) = tokenGenerator.Generate(user, roles);
 
         return new LoginResponse(token, "Bearer", expires, ToDto(user, roles));
+    }
+
+    public async Task LogoutAsync(string? bearerToken, CancellationToken cancellationToken = default)
+    {
+        var rawToken = ExtractToken(bearerToken);
+        if (string.IsNullOrWhiteSpace(rawToken))
+            return;
+
+        var handler = new JsonWebTokenHandler();
+        if (!handler.CanReadToken(rawToken))
+            return;
+
+        var jwt = handler.ReadJsonWebToken(rawToken);
+        var jti = jwt.GetPayloadValue<string>("jti");
+        if (string.IsNullOrWhiteSpace(jti))
+            return;
+
+        var expiresAtUtc = jwt.ValidTo == DateTime.MinValue
+            ? DateTimeOffset.UtcNow.AddMinutes(15)
+            : new DateTimeOffset(DateTime.SpecifyKind(jwt.ValidTo, DateTimeKind.Utc));
+
+        await revocationStore.RevokeTokenAsync(jti, expiresAtUtc, cancellationToken);
+    }
+
+    private static string? ExtractToken(string? authorizationHeaderOrToken)
+    {
+        if (string.IsNullOrWhiteSpace(authorizationHeaderOrToken))
+            return null;
+
+        const string prefix = "Bearer ";
+        return authorizationHeaderOrToken.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? authorizationHeaderOrToken[prefix.Length..].Trim()
+            : authorizationHeaderOrToken.Trim();
     }
 
     internal static UserDto ToDto(ApplicationUser user, IEnumerable<string> roles) =>
